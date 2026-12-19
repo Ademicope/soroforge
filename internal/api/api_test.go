@@ -1153,6 +1153,39 @@ func TestHealthRequestsAreLoggedAtDebugOnly(t *testing.T) {
 	assert.Equal(t, "/health", entry["route"])
 }
 
+func TestReadyRequestsAreLoggedAtDebugOnlyWhenReady(t *testing.T) {
+	empty := ""
+
+	infoBuf := &bytes.Buffer{}
+	router := newRouter(t, &fakeService{}, healthyReadiness{},
+		slog.New(slog.NewJSONHandler(infoBuf, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	rec := do(t, router, http.MethodGet, "/ready", nil, &empty)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, strings.TrimSpace(infoBuf.String()),
+		"a readiness probe polling every few seconds would flood the log")
+
+	debugBuf := &bytes.Buffer{}
+	router = newRouter(t, &fakeService{}, healthyReadiness{},
+		slog.New(slog.NewJSONHandler(debugBuf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	rec = do(t, router, http.MethodGet, "/ready", nil, &empty)
+	require.Equal(t, http.StatusOK, rec.Code)
+	entry := lastLogEntry(t, debugBuf)
+	assert.Equal(t, "DEBUG", entry["level"])
+	assert.Equal(t, "/ready", entry["route"])
+
+	notReady := &fakeReadiness{status: readiness.Status{
+		Ready:        false,
+		Dependencies: []readiness.Dependency{{Name: readiness.DatabaseName, OK: false}},
+	}}
+	failBuf := &bytes.Buffer{}
+	router = newRouter(t, &fakeService{}, notReady,
+		slog.New(slog.NewJSONHandler(failBuf, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	rec = do(t, router, http.MethodGet, "/ready", nil, &empty)
+	require.GreaterOrEqual(t, rec.Code, http.StatusBadRequest)
+	entry = lastLogEntry(t, failBuf)
+	assert.Equal(t, "INFO", entry["level"], "a failed readiness check is what an operator looks for")
+}
+
 // lastLogEntry decodes the final JSON line written to buf.
 func lastLogEntry(t *testing.T, buf *bytes.Buffer) map[string]any {
 	t.Helper()
