@@ -661,6 +661,24 @@ func TestParseTokens(t *testing.T) {
 		assert.True(t, tokens[0].Allows(api.ScopeRead))
 	})
 
+	t.Run("whitespace around the secret is trimmed", func(t *testing.T) {
+		tokens, err := api.ParseTokens("", "dashboard:read: "+testReadOnlyToken+" ")
+		require.NoError(t, err)
+		require.Len(t, tokens, 1)
+
+		router, err := api.NewRouter(api.Options{
+			Service:   &fakeService{contracts: []store.Contract{}},
+			Tokens:    tokens,
+			Readiness: healthyReadiness{},
+		})
+		require.NoError(t, err)
+
+		readOnly := testReadOnlyToken
+		rec := do(t, router, http.MethodGet, "/v1/contracts", nil, &readOnly)
+		assert.Equal(t, http.StatusOK, rec.Code,
+			"bearerToken trims what clients send, so the configured secret must be trimmed too")
+	})
+
 	t.Run("malformed entry is an error naming the variable", func(t *testing.T) {
 		_, err := api.ParseTokens("", testToken)
 		require.Error(t, err)
