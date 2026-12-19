@@ -37,20 +37,24 @@ help:
 	' $(MAKEFILE_LIST)
 
 . PHONY: build
-build: ## Build the binary into bin/
+## Build the binary into bin/
+build:
 	@mkdir -p $(BIN_DIR)
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(BINARY) $(CMD)
 
 .PHONY: install
-install: ## Install the binary into GOPATH/bin
+## Install the binary into GOPATH/bin
+install:
 	go install -trimpath -ldflags "$(LDFLAGS)" $(CMD)
 
 .PHONY: test
-test: ## Run all tests (no network or database required)
+## Run all tests (no network or database required)
+test:
 	go test ./...
 
 .PHONY: test-race
-test-race: ## Run tests with the race detector
+## Run tests with the race detector
+test-race:
 	go test -race ./...
 
 .PHONY: cover
